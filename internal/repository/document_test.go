@@ -71,8 +71,24 @@ func TestBuildEmbeddingInsert(t *testing.T) {
 		if got := args[i*2]; got != ids[i] {
 			t.Errorf("arg %d: expected chunk id %v, got %v", i*2, ids[i], got)
 		}
-		if got, ok := args[i*2+1].([]float32); !ok || got[0] != emb[i][0] {
-			t.Errorf("arg %d: expected embedding %v, got %v", i*2+1, emb[i], got)
+		// Embedding is now a pgvector-compatible string literal "{a, b, ...}".
+		got, ok := args[i*2+1].(string)
+		if !ok {
+			t.Fatalf("arg %d: expected string embedding, got %T", i*2+1, args[i*2+1])
+		}
+		if !strings.HasPrefix(got, "{") || !strings.HasSuffix(got, "}") {
+			t.Errorf("arg %d: expected pgvector literal, got %q", i*2+1, got)
+		}
+		// Verify values are present (pgvector format uses ", " separator).
+		if !strings.Contains(got, fmt.Sprintf("%g", emb[i][0])) {
+			t.Errorf("arg %d: embedding %q missing value %g", i*2+1, got, emb[i][0])
+		}
+		if !strings.Contains(got, fmt.Sprintf("%g", emb[i][1])) {
+			t.Errorf("arg %d: embedding %q missing value %g", i*2+1, got, emb[i][1])
+		}
+		// Must have space after comma (pgvector requirement).
+		if !strings.Contains(got, ", ") {
+			t.Errorf("arg %d: embedding %q missing space after comma", i*2+1, got)
 		}
 	}
 }

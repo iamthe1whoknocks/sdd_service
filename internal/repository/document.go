@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -224,13 +225,32 @@ func insertDocChunksAndEmbeddings(ctx context.Context, tx pgx.Tx, docID string, 
 // the PostgreSQL extended protocol.
 const maxEmbeddingRowsPerStatement = 256
 
+// float32SliceToVector formats a []float32 as a pgvector-compatible string
+// literal, e.g. "{0.1, 0.2, 0.3}".  pgvector's input parser requires spaces
+// after commas.
+func float32SliceToVector(v []float32) string {
+	if len(v) == 0 {
+		return "{}"
+	}
+	var sb strings.Builder
+	sb.WriteByte('{')
+	for i, f := range v {
+		if i > 0 {
+			sb.WriteString(", ")
+		}
+		sb.WriteString(strconv.FormatFloat(float64(f), 'f', -1, 32))
+	}
+	sb.WriteByte('}')
+	return sb.String()
+}
+
 // buildEmbeddingInsert returns a multi-row INSERT statement and its arguments
 // for chunkIDs[from:to].  Each row is a ($n, $n+1) pair, so a document with N
 // chunks costs one statement instead of N round-trips.
 //
-// Each []float32 is sent as a single parameter; PostgreSQL infers the target
-// type from the column and converts the float4 array literal via the pgvector
-// input function, exactly as the previous per-row INSERT did.
+// Each []float32 is formatted as a pgvector-compatible string literal (with
+// spaces after commas) and sent as a single parameter; PostgreSQL infers the
+// target type from the column.
 func buildEmbeddingInsert(chunkIDs []int64, embeddings [][]float32, from, to int) (string, []any) {
 	var sb strings.Builder
 	sb.WriteString("INSERT INTO embeddings (chunk_id, embedding) VALUES ")
@@ -241,7 +261,7 @@ func buildEmbeddingInsert(chunkIDs []int64, embeddings [][]float32, from, to int
 		}
 		// Parameter numbers are local to the statement and start at $1.
 		sb.WriteString(fmt.Sprintf("($%d,$%d)", (i-from)*2+1, (i-from)*2+2))
-		args = append(args, chunkIDs[i], embeddings[i])
+		args = append(args, chunkIDs[i], float32SliceToVector(embeddings[i]))
 	}
 	return sb.String(), args
 }
