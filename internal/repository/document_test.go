@@ -47,6 +47,28 @@ func valueTupleCount(query string) int {
 	return strings.Count(query, "),(") + 1
 }
 
+// TestFloat32SliceToVector pins the exact literal pgvector's input parser
+// accepts: square brackets, not PostgreSQL array braces. Passing []float32
+// straight to pgx produces "{...}" and fails with SQLSTATE 22P02.
+func TestFloat32SliceToVector(t *testing.T) {
+	tests := []struct {
+		name string
+		in   []float32
+		want string
+	}{
+		{name: "empty", in: nil, want: "[]"},
+		{name: "single", in: []float32{0.5}, want: "[0.5]"},
+		{name: "several", in: []float32{-0.25, 0, 1.5}, want: "[-0.25, 0, 1.5]"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := float32SliceToVector(tc.in); got != tc.want {
+				t.Errorf("float32SliceToVector(%v) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestBuildEmbeddingInsert(t *testing.T) {
 	ids, emb := makeRows(3)
 	query, args := buildEmbeddingInsert(ids, emb, 0, 3)
@@ -71,12 +93,12 @@ func TestBuildEmbeddingInsert(t *testing.T) {
 		if got := args[i*2]; got != ids[i] {
 			t.Errorf("arg %d: expected chunk id %v, got %v", i*2, ids[i], got)
 		}
-		// Embedding is now a pgvector-compatible string literal "{a, b, ...}".
+		// Embedding is now a pgvector-compatible string literal "[a, b, ...]".
 		got, ok := args[i*2+1].(string)
 		if !ok {
 			t.Fatalf("arg %d: expected string embedding, got %T", i*2+1, args[i*2+1])
 		}
-		if !strings.HasPrefix(got, "{") || !strings.HasSuffix(got, "}") {
+		if !strings.HasPrefix(got, "[") || !strings.HasSuffix(got, "]") {
 			t.Errorf("arg %d: expected pgvector literal, got %q", i*2+1, got)
 		}
 		// Verify values are present (pgvector format uses ", " separator).

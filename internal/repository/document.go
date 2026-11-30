@@ -74,6 +74,9 @@ func (r *DB) ContentAndIDByTitle(ctx context.Context, title string) (id, content
 // prompt. The filter runs after ordering so the scan stays
 // a plain index-backed k-NN query.
 func (r *DB) SearchSimilar(ctx context.Context, queryEmbedding []float32, limit int, minScore float64) ([]SearchResult, error) {
+	// The embedding must be sent as a pgvector text literal. Passing []float32
+	// directly makes pgx encode it as a PostgreSQL float4 array ("{...}"), which
+	// the vector input parser rejects with SQLSTATE 22P02.
 	rows, err := r.pool.Query(ctx,
 		`SELECT e.chunk_id, c.document_id, d.title, c.content, c.position,
 			1 - (e.embedding <=> $1::vector) AS score
@@ -82,7 +85,7 @@ func (r *DB) SearchSimilar(ctx context.Context, queryEmbedding []float32, limit 
 		JOIN documents d ON c.document_id = d.id
 		ORDER BY e.embedding <=> $1::vector
 		LIMIT $2`,
-		queryEmbedding, limit,
+		float32SliceToVector(queryEmbedding), limit,
 	)
 	if err != nil {
 		return nil, err
@@ -226,21 +229,21 @@ func insertDocChunksAndEmbeddings(ctx context.Context, tx pgx.Tx, docID string, 
 const maxEmbeddingRowsPerStatement = 256
 
 // float32SliceToVector formats a []float32 as a pgvector-compatible string
-// literal, e.g. "{0.1, 0.2, 0.3}".  pgvector's input parser requires spaces
-// after commas.
+// literal, e.g. "[0.1, 0.2, 0.3]".  pgvector's input parser requires square
+// brackets and spaces after commas.
 func float32SliceToVector(v []float32) string {
 	if len(v) == 0 {
-		return "{}"
+		return "[]"
 	}
 	var sb strings.Builder
-	sb.WriteByte('{')
+	sb.WriteByte('[')
 	for i, f := range v {
 		if i > 0 {
 			sb.WriteString(", ")
 		}
 		sb.WriteString(strconv.FormatFloat(float64(f), 'f', -1, 32))
 	}
-	sb.WriteByte('}')
+	sb.WriteByte(']')
 	return sb.String()
 }
 
