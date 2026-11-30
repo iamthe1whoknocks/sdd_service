@@ -8,9 +8,12 @@ import (
 	"strings"
 	"text/template"
 	"unicode"
+	"unicode/utf8"
 
 	"vulnrag/internal/config"
 	"vulnrag/internal/repository"
+
+	"go.uber.org/zap"
 )
 
 const (
@@ -26,6 +29,12 @@ const (
 	// number of round-trips by two orders of magnitude
 	// (SIG-5).
 	embedBatchSize = 32
+
+	// maxEmbeddingChars bounds a single text sent to the embedding model.
+	// nomic-embed-text accepts 8192 tokens, which for Cyrillic text is roughly
+	// 15-20K characters; 15000 keeps a whole vulnerability card in one chunk
+	// while staying below the model limit.
+	maxEmbeddingChars = 15000
 )
 
 const promptText = `You are a security analyst assistant. Answer the question using ONLY the context below.
@@ -80,16 +89,18 @@ type Engine struct {
 	chunker  *Chunker
 	topK     int
 	minScore float64
+	logger *zap.Logger
 }
 
 // NewEngine creates a new RAG engine.
-func NewEngine(repo *repository.DB, ollama *OllamaClient) *Engine {
+func NewEngine(repo *repository.DB, ollama *OllamaClient,logger *zap.Logger) *Engine {
 	return &Engine{
 		repo:     repo,
 		ollama:   ollama,
 		chunker:  NewChunker(),
 		topK:     5,
 		minScore: envMinScore(defaultMinScore),
+		logger : logger,
 	}
 }
 
@@ -157,9 +168,32 @@ func (e *Engine) generateEmbeddingsBatched(ctx context.Context, chunks []string)
 	return embeddings, nil
 }
 
+// splitForEmbedding prepares content for embedding.
+//
+// A vulnerability card is one self-contained record, so it is stored as a
+// single chunk: the embedding then describes the whole vulnerability instead
+// of a field fragment, and one vulnerability cannot occupy several slots of
+// the top-K search result and crowd out other documents.
+//
+// Content longer than the embedding model limit is still split, and every
+// fragment gets the title as a prefix so that it stays attributable to its
+// vulnerability once the other fragments are dropped by the search.
+func (e *Engine) splitForEmbedding(title, content string) []string {
+	if utf8.RuneCountInString(content) <= maxEmbeddingChars {
+		return []string{content}
+	}
+
+	chunks := e.chunker.Chunk(content)
+	prefix := title + ". "
+	for i := range chunks {
+		chunks[i] = prefix + chunks[i]
+	}
+	return chunks
+}
+
 // IndexDocument processes a document: chunk it, generate embeddings, and store.
 func (e *Engine) IndexDocument(ctx context.Context, title, content string) (string, error) {
-	chunks := e.chunker.Chunk(content)
+	chunks := e.splitForEmbedding(title, content)
 
 	// Step 1: generate all embeddings first — fallible external calls,
 	// no DB state is touched yet, so a failure leaves nothing behind.
@@ -207,10 +241,15 @@ func (e *Engine) UpsertDocumentWithChunks(ctx context.Context, title, content st
 		return UpsertResult{}, fmt.Errorf("check already indexed document: %w", err)
 	}
 	if found && existingContent == content {
+			e.logger.Debug("unchanged upsert",
+			zap.String("title", title),
+			zap.String("content", content),
+			zap.String("existing_content", existingContent),
+		)
 		return UpsertResult{DocID: existingID, Unchanged: true}, nil
 	}
 
-	chunks := e.chunker.Chunk(content)
+	chunks := e.splitForEmbedding(title, content)
 
 	embeddings, err := e.generateEmbeddingsBatched(ctx, chunks)
 	if err != nil {
