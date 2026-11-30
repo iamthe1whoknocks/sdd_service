@@ -30,7 +30,7 @@ import (
 
 func main() {
 	// Initialize logger
-	lvl, err := zapcore.ParseLevel(config.String("LOG_LEVEL", "info"))
+	lvl, err := zapcore.ParseLevel(config.String("LOG_LEVEL", "debug"))
 	if err != nil {
 		lvl = zapcore.InfoLevel
 	}
@@ -62,7 +62,7 @@ func main() {
 	// Initialize RAG components
 	ollama := rag.NewOllamaClient()
 	repo := repository.New(pool)
-	engine := rag.NewEngine(repo, ollama)
+	engine := rag.NewEngine(repo, ollama,zapLogger)
 
 	// Verify that the embedding model dimension matches the database schema.
 	// This prevents silent failures when the configured model returns a
@@ -175,8 +175,14 @@ func initVulnlist(ctx context.Context, engine *rag.Engine, logger *zap.Logger) e
 	//   updated   — existing document with changed content, re-embedded
 	//   unchanged — existing document with identical content, Ollama untouched
 	//   skipped   — rows that were not indexed at all (empty title, error)
+
+	// for testing purposes
+	limitedRows := rows
+	if len(limitedRows) > 1000 {
+		limitedRows = limitedRows[:1000]
+	}
 	counts := map[string]int{"indexed": 0, "updated": 0, "unchanged": 0, "skipped": 0}
-	for i, row := range rows {
+	for i, row := range limitedRows {
 		title := vulnlist.ToDocumentTitle(row)
 		if title == "" {
 			logger.Debug("skipping row with empty title", zap.Int("row", i+1))
@@ -184,7 +190,7 @@ func initVulnlist(ctx context.Context, engine *rag.Engine, logger *zap.Logger) e
 			continue
 		}
 
-		content := vulnlist.ToDocumentContent(row)
+		content := vulnlist.ToCard(row)
 		res, err := engine.UpsertDocumentWithChunks(ctx, title, content)
 		if err != nil {
 			logger.Error("upserting row failed",
@@ -198,24 +204,17 @@ func initVulnlist(ctx context.Context, engine *rag.Engine, logger *zap.Logger) e
 
 		outcome := upsertOutcome(res)
 		counts[outcome]++
-		switch outcome {
-		case "unchanged":
-			logger.Debug("skipped (content unchanged, embeddings not recomputed)",
-				zap.Int("row", i+1),
-				zap.String("title", title),
-				zap.String("doc_id", res.DocID),
-			)
-		case "updated":
-			logger.Debug("re-indexed (content changed)",
-				zap.Int("row", i+1),
-				zap.String("title", title),
-				zap.String("doc_id", res.DocID),
-			)
-		}
+		logger.Debug("row upserted",
+			zap.Int("row", i+1),
+			zap.String("title", title),
+			zap.String("outcome", outcome),
+			zap.String("doc_id", res.DocID),
+			zap.String("content",content),
+		)
 	}
 
 	logger.Info("vullist indexing completed",
-		zap.Int("total", len(rows)),
+		zap.Int("total", len(limitedRows)),
 		zap.Int("indexed", counts["indexed"]),
 		zap.Int("updated", counts["updated"]),
 		zap.Int("unchanged", counts["unchanged"]),
