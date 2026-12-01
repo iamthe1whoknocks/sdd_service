@@ -61,6 +61,15 @@ func main() {
 
 	// Initialize RAG components
 	ollama := rag.NewOllamaClient()
+	// Full LLM traffic dump (prompt in, answer out) for debugging the model
+	// layer. Needs LOG_LEVEL=debug to be visible, see internal/rag/ollama_debug.go.
+	if rag.DebugLogEnabled() {
+		ollama.Debug(zapLogger)
+		zapLogger.Info("ollama request/response logging enabled",
+			zap.String("embed_model", ollama.EmbedModel),
+			zap.String("llm_model", ollama.LLMModel),
+		)
+	}
 	repo := repository.New(pool)
 	engine := rag.NewEngine(repo, ollama,zapLogger)
 

@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"vulnrag/internal/repository"
+
+	"go.uber.org/zap"
 )
 
 func TestSanitizeUntrusted(t *testing.T) {
@@ -239,6 +241,7 @@ func newTestEngine(store documentStore, ollama *OllamaClient) *Engine {
 		chunker:  NewChunker(),
 		topK:     5,
 		minScore: defaultMinScore,
+		logger:   zap.NewNop(),
 	}
 }
 

@@ -83,6 +83,13 @@ services:
       EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-nomic-embed-text:latest}
       LLM_MODEL: ${OLLAMA_LLM_MODEL:-qwen2.5:3b}
       RAG_MIN_SCORE: ${RAG_MIN_SCORE:-0.70}
+      # Debug layer for the local LLM: dumps every Ollama request (rendered
+      # prompt) and response at zap debug level. Off by default; turn on with
+      # OLLAMA_DEBUG=1 in .env (needs LOG_LEVEL=debug, which is the default).
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
+      OLLAMA_DEBUG: ${OLLAMA_DEBUG:-}
+      # Cap for logged bodies, protects the terminal from 1MB document dumps.
+      OLLAMA_DEBUG_MAX_BYTES: ${OLLAMA_DEBUG_MAX_BYTES:-0}
     depends_on:
       postgres:
         condition: service_healthy
