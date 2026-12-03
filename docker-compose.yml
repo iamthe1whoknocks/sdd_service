@@ -103,7 +103,7 @@ services:
     # without rebuilding the image. curl is present in the runtime image (alpine).
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health || exit 1"]
-      interval: 300s
+      interval: 60s
       timeout: 3s
       retries: 5
       start_period: 10s
