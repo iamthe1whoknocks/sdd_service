@@ -151,7 +151,6 @@ func (t *debugTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
-
 // modelOf pulls the "model" field out of a JSON request body so the log line
 // names the model without opening the whole payload. Empty for anything
 // unparsable — the body is logged in full regardless.

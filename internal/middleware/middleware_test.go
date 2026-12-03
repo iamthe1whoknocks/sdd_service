@@ -27,10 +27,6 @@ func assertErrorShape(t *testing.T, status int, body string, wantStatus int) {
 	}
 }
 
-
-
-
-
 func TestRecoverErrorShape(t *testing.T) {
 	e := echo.New()
 	e.Use(Recover(zap.NewNop()))
