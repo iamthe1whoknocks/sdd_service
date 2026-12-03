@@ -3,6 +3,7 @@
 package middleware
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
@@ -29,7 +30,8 @@ func Logger(logger *zap.Logger) echo.MiddlewareFunc {
 			// We extract the status from *echo.HTTPError first, then fall back
 			// to Response.Status if the response was already committed.
 			status := http.StatusOK
-			if he, ok := err.(*echo.HTTPError); ok {
+			var he *echo.HTTPError
+			if errors.As(err, &he) {
 				status = he.Code
 			} else if c.Response().Committed {
 				status = c.Response().Status

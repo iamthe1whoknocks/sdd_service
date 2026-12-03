@@ -58,7 +58,7 @@ func sanitizeRequestID(id string) string {
 		return ""
 	}
 
-	for i := 0; i < len(id); i++ {
+	for i := range len(id) {
 		if !isRequestIDByte(id[i]) {
 			return ""
 		}

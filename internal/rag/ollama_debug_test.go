@@ -1,6 +1,7 @@
 package rag
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -43,13 +44,13 @@ func TestDebugTransportLogsRequestAndResponse(t *testing.T) {
 			t.Errorf("server saw body %q", got)
 		}
 		w.WriteHeader(http.StatusOK)
-		io.WriteString(w, `{"model":"qwen2.5:3b","response":"ответ","done":true,"done_reason":"stop"}`)
+		_, _ = io.WriteString(w, `{"model":"qwen2.5:3b","response":"ответ","done":true,"done_reason":"stop"}`)
 	}))
 	defer srv.Close()
 
 	client, obs := newDebugClient(0)
 
-	req, err := http.NewRequest(http.MethodPost, srv.URL+"/api/generate",
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, srv.URL+"/api/generate",
 		strings.NewReader(`{"model":"qwen2.5:3b","prompt":"что такое XSS?","stream":false}`))
 	if err != nil {
 		t.Fatal(err)
@@ -99,18 +100,18 @@ func TestDebugTransportLogsRequestAndResponse(t *testing.T) {
 func TestDebugTransportLogsErrorStatusAtWarn(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)
-		io.WriteString(w, `{"error":"model not loaded"}`)
+		_, _ = io.WriteString(w, `{"error":"model not loaded"}`)
 	}))
 	defer srv.Close()
 
 	client, obs := newDebugClient(0)
-	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/generate", strings.NewReader(`{"model":"x"}`))
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, srv.URL+"/api/generate", strings.NewReader(`{"model":"x"}`))
 
 	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	io.Copy(io.Discard, resp.Body)
+	_, _ = io.Copy(io.Discard, resp.Body)
 	resp.Body.Close()
 
 	fields := fieldsOf(t, obs, "ollama exchange")
@@ -129,7 +130,7 @@ func TestDebugTransportLogsErrorStatusAtWarn(t *testing.T) {
 // when there is no response at all.
 func TestDebugTransportLogsTransportFailure(t *testing.T) {
 	client, obs := newDebugClient(0)
-	req, _ := http.NewRequest(http.MethodPost, "http://127.0.0.1:1/api/generate",
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, "http://127.0.0.1:1/api/generate",
 		strings.NewReader(`{"model":"qwen2.5:3b","prompt":"probe"}`))
 
 	resp, err := client.Do(req)
@@ -148,14 +149,14 @@ func TestDebugTransportLogsTransportFailure(t *testing.T) {
 // so a 1 MB document upload does not destroy the terminal.
 func TestDebugTransportTruncatesBodies(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.ReadAll(r.Body)
+		_, _ = io.ReadAll(r.Body)
 		w.WriteHeader(http.StatusOK)
-		io.WriteString(w, strings.Repeat("y", 5000))
+		_, _ = io.WriteString(w, strings.Repeat("y", 5000))
 	}))
 	defer srv.Close()
 
 	client, obs := newDebugClient(100)
-	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/generate",
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, srv.URL+"/api/generate",
 		strings.NewReader(`{"model":"m","prompt":"`+strings.Repeat("x", 5000)+`"}`))
 
 	resp, err := client.Do(req)
@@ -232,7 +233,7 @@ func TestEnvDebugMaxBytes(t *testing.T) {
 func TestClientDebugKeepsBehaviour(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
-		io.WriteString(w, `{"response":"ok"}`)
+		_, _ = io.WriteString(w, `{"response":"ok"}`)
 	}))
 	defer srv.Close()
 

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -33,8 +34,10 @@ func NewHTTPErrorHandler(log *zap.Logger) echo.HTTPErrorHandler {
 			}
 		}
 
-		he, ok := err.(*echo.HTTPError)
-		if !ok {
+		// errors.As (not a type assertion) so that an echo.HTTPError wrapped
+		// by middleware is still recognized.
+		var he *echo.HTTPError
+		if !errors.As(err, &he) {
 			logErr(zapcore.ErrorLevel, "unhandled handler error", 500)
 			_ = httperr.Write(c, 500, "internal_error", "internal server error")
 			return

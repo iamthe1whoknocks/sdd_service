@@ -35,7 +35,7 @@ func (f *fakeTx) Exec(_ context.Context, sql string, arguments ...any) (pgconn.C
 func makeRows(n int) ([]int64, [][]float32) {
 	ids := make([]int64, n)
 	emb := make([][]float32, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		ids[i] = int64(i + 1)
 		emb[i] = []float32{float32(i), float32(i) + 0.5}
 	}
@@ -89,7 +89,7 @@ func TestBuildEmbeddingInsert(t *testing.T) {
 		t.Fatalf("expected 6 arguments, got %d", len(args))
 	}
 	// Arguments must interleave chunk id and its own embedding.
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if got := args[i*2]; got != ids[i] {
 			t.Errorf("arg %d: expected chunk id %v, got %v", i*2, ids[i], got)
 		}

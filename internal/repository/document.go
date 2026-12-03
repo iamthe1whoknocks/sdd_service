@@ -118,7 +118,7 @@ func (r *DB) CreateDocumentWithChunks(ctx context.Context, title, content string
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback(ctx) // no-op after successful Commit
+	defer func() { _ = tx.Rollback(ctx) }() // no-op after successful Commit
 
 	var docID string
 	if err := tx.QueryRow(ctx,
@@ -156,7 +156,7 @@ func (r *DB) UpsertDocumentWithChunks(ctx context.Context, title, content string
 	if err != nil {
 		return "", false, err
 	}
-	defer tx.Rollback(ctx) // no-op after successful Commit
+	defer func() { _ = tx.Rollback(ctx) }() // no-op after successful Commit
 
 	// Single atomic upsert: INSERT or UPDATE, plus a bool indicating whether
 	// a row was inserted (xmax = 0 means no other transaction deleted it

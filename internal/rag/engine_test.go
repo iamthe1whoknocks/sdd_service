@@ -217,7 +217,7 @@ func stubOllama(t *testing.T) (*OllamaClient, *atomic.Int64) {
 			for i := range embeds {
 				embeds[i] = []float32{0.1, 0.2, 0.3}
 			}
-			json.NewEncoder(w).Encode(map[string]interface{}{
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
 				"embeddings": embeds,
 			})
 			return
