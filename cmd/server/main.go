@@ -38,7 +38,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	defer zapLogger.Sync()
+	defer func() { _ = zapLogger.Sync() }()
 
 	// Load configuration from environment
 	port := config.String("PORT", "8080")
@@ -71,7 +71,7 @@ func main() {
 		)
 	}
 	repo := repository.New(pool)
-	engine := rag.NewEngine(repo, ollama,zapLogger)
+	engine := rag.NewEngine(repo, ollama, zapLogger)
 
 	// Verify that the embedding model dimension matches the database schema.
 	// This prevents silent failures when the configured model returns a
@@ -218,7 +218,7 @@ func initVulnlist(ctx context.Context, engine *rag.Engine, logger *zap.Logger) e
 			zap.String("title", title),
 			zap.String("outcome", outcome),
 			zap.String("doc_id", res.DocID),
-			zap.String("content",content),
+			zap.String("content", content),
 		)
 	}
 

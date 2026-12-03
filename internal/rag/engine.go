@@ -89,18 +89,18 @@ type Engine struct {
 	chunker  *Chunker
 	topK     int
 	minScore float64
-	logger *zap.Logger
+	logger   *zap.Logger
 }
 
 // NewEngine creates a new RAG engine.
-func NewEngine(repo *repository.DB, ollama *OllamaClient,logger *zap.Logger) *Engine {
+func NewEngine(repo *repository.DB, ollama *OllamaClient, logger *zap.Logger) *Engine {
 	return &Engine{
 		repo:     repo,
 		ollama:   ollama,
 		chunker:  NewChunker(),
 		topK:     5,
 		minScore: envMinScore(defaultMinScore),
-		logger : logger,
+		logger:   logger,
 	}
 }
 
@@ -241,7 +241,7 @@ func (e *Engine) UpsertDocumentWithChunks(ctx context.Context, title, content st
 		return UpsertResult{}, fmt.Errorf("check already indexed document: %w", err)
 	}
 	if found && existingContent == content {
-			e.logger.Debug("unchanged upsert",
+		e.logger.Debug("unchanged upsert",
 			zap.String("title", title),
 			zap.String("content", content),
 			zap.String("existing_content", existingContent),
