@@ -1,0 +1,49 @@
+# Конфигурация golangci-lint (формат v2). Проверка: golangci-lint config verify
+# Запуск: make lint
+version: "2"
+
+linters:
+  # standard = errcheck, govet, staticcheck, unused, ineffassign, gosimple, goconst...
+  default: standard
+  enable:
+    - errorlint    # errors.Is/As вместо == и type assertion (контекстные ошибки в RAG-клиенте)
+    - copyloopvar  # захват переменной цикла горутиной
+    - intrange
+    - nilerr       # return nil при непроверенной ошибке
+    - noctx        # http-запросы к Ollama без context
+    - bodyclose
+    - rowserrcheck # errcheck после rows.Scan() в repository
+    - sqlclosecheck # закрытие sql.Rows / prepared statements
+    - revive
+    - gosec
+
+  settings:
+    gosec:
+      excludes:
+        - G104 # непроверенная ошибка — это уже покрыто errcheck
+    revive:
+      rules:
+        - name: package-comments
+          disabled: true
+
+  exclusions:
+    # lax — отсекает и код, сгенерированный oapi-codegen (internal/handler/generated.go):
+    # там строка "Code generated ... DO NOT EDIT." идёт не первой.
+    generated: lax
+    presets:
+      - std-error-handling
+      - common-false-positives
+    rules:
+      # В тестах разрешены дубли, магические числа и длинные функции.
+      - path: _test\.go
+        linters:
+          - gosec
+          - dupl
+    paths:
+      - 'generated\.go$'
+      - web
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

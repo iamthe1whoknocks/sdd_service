@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, develop]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # Статические проверки + unit-тесты. Тот же набор, что и `make check` + `make cover`.
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      # Ставим линтер в PATH, иначе make lint тянет его через `go run ...@latest`.
+      - name: Install golangci-lint
+        run: |
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.4.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Format
+        run: make fmt-check
+
+      - name: Vet
+        run: make vet
+
+      - name: Lint
+        run: make lint
+
+      - name: Modules up to date
+        run: make tidy
+
+      - name: Security static analysis
+        run: make sec
+
+      - name: Tests + coverage gate
+        run: make cover
+
+      - name: Coverage summary
+        run: |
+          go tool cover -func=coverage.out | tail -1 >> "$GITHUB_STEP_SUMMARY"
+
+  # Отдельный job: govulncheck сейчас находит достижимые CVE в pgx / x/text / excelize.
+  # continue-on-error держит сигнал видимым, не блокируя merge, пока зависимости не обновлены.
+  # После `go get -u` и зелёного прогона — убрать continue-on-error.
+  vulncheck:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: govulncheck
+        run: make vuln

@@ -2,10 +2,28 @@
 # Перед первым запуском: cp .env.example .env (при необходимости).
 
 COMPOSE ?= docker compose
+GO      ?= go
 # MIGRATE_URL передаётся в контейнер migrate через переменную DATABASE_URL,
 # которую сервис migrate получает из compose (см. docker-compose.yml).
 
-.PHONY: up down build logs ps status reset migrate-up migrate-down ollama-models run test test-api
+# Минимально допустимое суммарное покрытие, %. Понижать только осознанно —
+# иначе деградация тестов остаётся незамеченной. Текущий факт. уровень ~72%.
+COVER_MIN ?= 65
+
+# $(call bin_or_run,<бинарь>,<модуль@версия>) — взять бинарь из PATH, а если его
+# нет, запустить утилиту через `go run` (при первом запуске нужен доступ в сеть).
+bin_or_run = $(if $(shell command -v $(1) 2>/dev/null),$(1),$(GO) run $(2))
+
+GOLANGCI_LINT := $(call bin_or_run,golangci-lint,github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest)
+GOSEC         := $(call bin_or_run,gosec,github.com/securego/gosec/v2/cmd/gosec@latest)
+GOVULNCHECK   := $(call bin_or_run,govulncheck,golang.org/x/vuln/cmd/govulncheck@latest)
+
+.PHONY: help up down build logs ps status reset migrate-up migrate-down ollama-models \
+        run test test-api cover cover-html fmt fmt-check vet lint sec vuln tidy check
+
+## help — список команд (собирается из комментариев "##" в этом файле)
+help:
+	@grep -E '^## ' Makefile | sed 's/^## //'
 
 ## up — собрать и запустить весь стек в фоне
 up:
@@ -50,10 +68,57 @@ ollama-models:
 run:
 	go run ./cmd/server/
 
-## test — unit-тесты (быстрые, без внешних сервисов)
+## test — unit-тесты с детектором гонок (быстрые, без внешних сервисов)
+## Подробный вывод: make test GOFLAGS=-v
 test:
-	go test -v ./...
+	$(GO) test -race -count=1 $(GOFLAGS) ./...
+
+## cover — unit-тесты + покрытие всех пакетов, с порогом COVER_MIN
+## -coverpkg включает пакеты, которые покрыты чужими тестами (handler → repository/config/...)
+cover:
+	$(GO) test -race -count=1 -covermode=atomic -coverprofile=coverage.out -coverpkg=./... ./...
+	@total=$$($(GO) tool cover -func=coverage.out | awk '/^total:/ {gsub(/%/,"",$$NF); print $$NF}'); \
+	echo "покрытие: $$total% (минимум $(COVER_MIN)%)"; \
+	awk -v t="$$total" -v m="$(COVER_MIN)" 'BEGIN { exit !(t+0 >= m+0) }'
+
+## cover-html — открыть HTML-отчёт по покрытию
+cover-html: cover
+	$(GO) tool cover -html=coverage.out
+
+## fmt — отформатировать Go-код на месте
+fmt:
+	@gofmt -l -w $$(git ls-files '*.go')
+
+## fmt-check — проверить форматирование без записи (используется в CI)
+fmt-check:
+	@unformatted=$$(gofmt -l $$(git ls-files '*.go')); \
+	if [ -n "$$unformatted" ]; then echo "$$unformatted"; echo "нужно: make fmt"; exit 1; fi
+
+## vet — статические проверки из тулчейна Go (printf-форматы, copylocks, ...)
+vet:
+	$(GO) vet ./...
+
+## lint — golangci-lint по .golangci.yml
+lint:
+	$(GOLANGCI_LINT) run ./...
+
+## sec — gosec: типовые проблемы безопасности
+## G104 (непроверенная ошибка) исключён — её строже проверяет errcheck в make lint
+sec:
+	$(GOSEC) -quiet -exclude=G104 ./...
+
+## vuln — govulncheck: известные CVE в зависимостях с учётом достижимости
+vuln:
+	$(GOVULNCHECK) ./...
+
+## tidy — проверить, что go.mod/go.sum актуальны и подписи совпадают
+tidy:
+	$(GO) mod tidy -diff
+	$(GO) mod verify
+
+## check — полный набор проверок, его же вызывает CI
+check: fmt-check vet lint tidy test
 
 ## test-api — интеграционные тесты против запущенного стека: сначала make up
 test-api:
-	go test -tags integration -v ./tests/ -count=1
+	$(GO) test -tags integration -race -count=1 $(GOFLAGS) ./tests/

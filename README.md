@@ -35,8 +35,15 @@ make migrate-up           # применить миграции вручную
 make migrate-down         # откатить последнюю миграцию
 make ollama-models        # список моделей в ollama
 make reset                # down -v: удалить тома (БД + модели!)
-make test                 # unit-тесты (быстрые, без внешних сервисов)
+make test                 # unit-тесты с детектором гонок (-race)
+make cover                # то же + покрытие всех пакетов с порогом COVER_MIN
 make test-api             # интеграционные тесты против запущенного стека
+make fmt                  # отформатировать Go-код (gofmt)
+make vet                  # go vet
+make lint                 # golangci-lint (конфиг .golangci.yml)
+make sec                  # gosec — статический анализ безопасности
+make vuln                 # govulncheck — CVE в зависимостях
+make check                # fmt-check + vet + lint + tidy + test (его же зовёт CI)
 ```
 
 ## Первый запуск (важно)
@@ -54,9 +61,14 @@ make test-api             # интеграционные тесты против
   (`make migrate-up`) или отдельным postgres-инстансом.
 - **SPA**: `cd web && npm install && npm run dev` — Vite на :5173, прокси
   `/api` и `/health` на `localhost:8080` (см. [`web/vite.config.ts`](web/vite.config.ts)).
-- **Тесты**: `make test` — unit-тесты (хендлеры через `httptest` + фейковый движок,
-  валидации, чанкинг); `make test-api` — интеграционные тесты против запущенного
-  стека на :8080 (`go test -tags integration ./tests/`).
+- **Тесты**: `make test` — unit-тесты с детектором гонок (хендлеры через `httptest`
+  + фейковый движок, валидации, чанкинг); `make cover` — то же плюс покрытие всех
+  пакетов (`-coverpkg=./...`) с порогом `COVER_MIN`; `make test-api` — интеграционные
+  тесты против запущенного стека на :8080 (`go test -tags integration ./tests/`).
+- **Качество кода**: `make fmt vet lint sec vuln tidy`, целиком — `make check`.
+  CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) запускает `make cover`
+  и линтеры на каждый push/PR; `govulncheck` — отдельный неблокирующий job
+  (в зависимостях есть достижимые CVE, см. `make vuln`).
 
 ## Структура
 
