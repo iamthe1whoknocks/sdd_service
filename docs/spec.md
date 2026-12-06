@@ -303,6 +303,7 @@ CREATE INDEX ON embeddings USING hnsw (embedding vector_cosine_ops);
 - [ ] Язык ответов (ru/en) — определяется промптом.
 - [ ] Формат сниппетов источников (первые N символов чанка).
 - [x] Размерность вектора в `embeddings` — зафиксирована 768 (`nomic-embed-text:latest`), проверка на старте.
+- [ ] Безопасность логов: `LOG_LEVEL` по умолчанию `debug` в `docker-compose.yml`, `OLLAMA_DEBUG` дампит полные промпты и ответы LLM, `OLLAMA_DEBUG_MAX_BYTES=0` без обрезки. Требуется secure-by-default: `info` по умолчанию, `max_bytes` cap, убрать `content` из `logger.Debug` в `initVulnlist`.
 
 ---
 
