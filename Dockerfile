@@ -1,11 +1,18 @@
 # VulnRAG API — multi-stage build of the Go application
 #
-# Stage 1: build a static binary (CGO disabled).
+# Stage 1: build a static binary (CGO disabled, so the alpine/musl builder is
+#          safe — the output links no libc at all).
 # Stage 2: minimal runtime on alpine + curl for the compose healthcheck.
 # Note: HEALTHCHECK is defined in docker-compose.yml (app service) so that
 # interval/timeout can be tuned without rebuilding the image.
 
-FROM golang:latest AS builder
+# Pinned to the toolchain declared in go.mod (`go 1.26.0`). `latest` is a
+# floating alias re-pointed on every Go release, so the same commit would build
+# with a different compiler over time (non-reproducible build, stale scan
+# baseline). Bump this line together with go.mod.
+# Digest of the pinned manifest, for byte-exact pinning if ever needed:
+#   golang:1.26.0-alpine@sha256:d4c4845f5d60c6a974c6000ce58ae079328d03ab7f721a0734277e69905473e5
+FROM golang:1.26.0-alpine AS builder
 
 WORKDIR /src
 

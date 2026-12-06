@@ -47,7 +47,13 @@ services:
     restart: "no"
 
   ollama:
-    image: ollama/ollama:latest
+    # Pinned: `latest` is a floating tag re-pushed on every upstream release,
+    # which silently changes the runtime, the `ollama list` output that the
+    # healthcheck below greps, and the CVE-scan baseline. Bump deliberately
+    # (and re-test the models) rather than implicitly.
+    # Digest of the pinned manifest, for byte-exact pinning if ever needed:
+    #   ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
+    image: ollama/ollama:0.40.21
     environment:
       # Limits for 16 GB RAM: one model in memory, one parallel request
       OLLAMA_MAX_LOADED_MODELS: "1"
