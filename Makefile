@@ -3,6 +3,8 @@
 
 COMPOSE ?= docker compose
 GO      ?= go
+NPM     ?= npm
+WEB_DIR := web
 # MIGRATE_URL передаётся в контейнер migrate через переменную DATABASE_URL,
 # которую сервис migrate получает из compose (см. docker-compose.yml).
 
@@ -19,7 +21,8 @@ GOSEC         := $(call bin_or_run,gosec,github.com/securego/gosec/v2/cmd/gosec@
 GOVULNCHECK   := $(call bin_or_run,govulncheck,golang.org/x/vuln/cmd/govulncheck@latest)
 
 .PHONY: help up down build logs ps status reset migrate-up migrate-down ollama-models \
-        run test test-api cover cover-html fmt fmt-check vet lint sec vuln tidy check
+        run test test-api cover cover-html fmt fmt-check vet lint sec vuln tidy check \
+        web-install web-lint web-fmt-check web-build
 
 ## help — список команд (собирается из комментариев "##" в этом файле)
 help:
@@ -116,8 +119,24 @@ tidy:
 	$(GO) mod tidy -diff
 	$(GO) mod verify
 
+## web-install — установить зависимости SPA (Node >=20, как в web/Dockerfile)
+web-install:
+	cd $(WEB_DIR) && $(NPM) ci --no-audit --no-fund
+
+## web-lint — ESLint по исходникам SPA
+web-lint:
+	cd $(WEB_DIR) && $(NPM) run lint
+
+## web-fmt-check — проверить форматирование SPA (Prettier, без записи)
+web-fmt-check:
+	cd $(WEB_DIR) && $(NPM) run format:check
+
+## web-build — типы + прод-сборка SPA
+web-build:
+	cd $(WEB_DIR) && $(NPM) run build
+
 ## check — полный набор проверок, его же вызывает CI
-check: fmt-check vet lint tidy test
+check: fmt-check vet lint tidy test web-fmt-check web-lint
 
 ## test-api — интеграционные тесты против запущенного стека: сначала make up
 test-api:
