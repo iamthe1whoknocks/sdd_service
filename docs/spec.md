@@ -304,7 +304,8 @@ CREATE INDEX ON embeddings USING hnsw (embedding vector_cosine_ops);
 - [ ] Формат сниппетов источников (первые N символов чанка).
 - [x] Размерность вектора в `embeddings` — зафиксирована 768 (`nomic-embed-text:latest`), проверка на старте.
 - [ ] Безопасность логов: `LOG_LEVEL` по умолчанию `debug` в `docker-compose.yml`, `OLLAMA_DEBUG` дампит полные промпты и ответы LLM, `OLLAMA_DEBUG_MAX_BYTES=0` без обрезки. Требуется secure-by-default: `info` по умолчанию, `max_bytes` cap, убрать `content` из `logger.Debug` в `initVulnlist`.
-
+- [ ] Интеграционные тесты с LLM. Можно использовать минимальную LLM (например отдельный docker-compose.ci.yml с крошечными моделями: all-minilm (~46 МБ, dim=384 — нужна отдельная миграция/параметр размерности!) и qwen2.5:0.5b (~400 МБ)).
+- [ ] **`make vuln` (govulncheck): 41 достижимая уязвимость, из них 25 — stdlib, 16 — модули (`excelize` 9, `golang.org/x/net` 5, `echo` 2).** Проблема известна и сигнал в CI виден (job `vulncheck` с `continue-on-error`), но для MVP эти находки не критичны.
 ---
 
 ## История изменений
@@ -316,3 +317,4 @@ CREATE INDEX ON embeddings USING hnsw (embedding vector_cosine_ops);
 | 0.3.0 | 2026-10-09 | Зафиксирована маршрутизация — Echo v4; добавлены обязательные middleware |
 | 0.4.0 | 2026-10-11 | Зафиксировано логирование — Uber Go Zap с цветными уровнями в console-encoder |
 | 0.5.0 | 2026-10-16 | Тесты переписаны без godog/Gherkin: контрактные сценарии оформлены как обычные Go-тесты (unit-тесты хендлеров через `httptest` + фейковый RAG-движок, интеграционные — `make test-api`); обновлён раздел 6 |
+| 0.5.1 | 2026-12-07 | Добавлен TODO по интеграционным тестам с локальной LLM: keyword-check вместо строгих assert, mock-режим `OLLAMA_MOCK=1` для CI, разделение уровней тестирования (unit → mock → реальный стек) |
