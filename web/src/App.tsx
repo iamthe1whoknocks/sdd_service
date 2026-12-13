@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import {
   byteLen,
   charLen,
@@ -14,6 +14,17 @@ type Source = { title: string; url?: string | null; snippet: string }
 type AskResponse = { answer: string; sources: Source[] }
 type DocumentResponse = { document_id: string; indexed: boolean }
 
+// The API reports failures as {"error": {"detail": "..."}} (api/openapi.yaml),
+// but res.json() is typed any: narrow it to unknown and check the shape before
+// touching fields, so a changed payload cannot crash the error path.
+function errorDetail(data: unknown): string | null {
+  if (typeof data !== 'object' || data === null) return null
+  const error: unknown = (data as { error?: unknown }).error
+  if (typeof error !== 'object' || error === null) return null
+  const detail: unknown = (error as { detail?: unknown }).detail
+  return typeof detail === 'string' ? detail : null
+}
+
 async function postJSON<T>(url: string, body: unknown, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, {
     method: 'POST',
@@ -21,10 +32,9 @@ async function postJSON<T>(url: string, body: unknown, signal?: AbortSignal): Pr
     body: JSON.stringify(body),
     signal,
   })
-  const data = await res.json().catch(() => null)
+  const data: unknown = await res.json().catch(() => null)
   if (!res.ok) {
-    const detail = data?.error?.detail ?? `HTTP ${res.status}`
-    throw new Error(detail)
+    throw new Error(errorDetail(data) ?? `HTTP ${res.status}`)
   }
   return data as T
 }
@@ -95,9 +105,12 @@ function AskTab() {
     }
   }
 
+  // onSubmit is async (it awaits fetch), but React expects a void return: the
+  // `void` in the handler marks the promise as intentionally ignored, so it
+  // cannot surface as an unhandled rejection.
   return (
     <section>
-      <form onSubmit={onSubmit}>
+      <form onSubmit={(e) => void onSubmit(e)}>
         <label htmlFor="question">Запрос об уязвимости</label>
         <textarea
           id="question"
@@ -193,7 +206,7 @@ function DocumentsTab() {
 
   return (
     <section>
-      <form onSubmit={onSubmit}>
+      <form onSubmit={(e) => void onSubmit(e)}>
         <label htmlFor="title">Title</label>
         <input
           id="title"
