@@ -50,7 +50,11 @@ function buildSourceKeys(sources: Source[]): string[] {
   })
 }
 
-type LoadState = { status: 'idle' } | { status: 'loading' } | { status: 'success' } | { status: 'error'; message: string }
+type LoadState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'success' }
+  | { status: 'error'; message: string }
 
 function AskTab() {
   const [question, setQuestion] = useState('')
@@ -76,7 +80,11 @@ function AskTab() {
 
     setState({ status: 'loading' })
     try {
-      const data = await postJSON<AskResponse>('/api/v1/ask', { question: question.trim() }, controller.signal)
+      const data = await postJSON<AskResponse>(
+        '/api/v1/ask',
+        { question: question.trim() },
+        controller.signal,
+      )
       setResponse(data)
       setState({ status: 'success' })
     } catch (err) {
@@ -100,7 +108,11 @@ function AskTab() {
         <div className="counter">
           {charLen(question)}/{MAX_QUESTION}
         </div>
-        <button className="primary" type="submit" disabled={state.status === 'loading' || !!clientError}>
+        <button
+          className="primary"
+          type="submit"
+          disabled={state.status === 'loading' || !!clientError}
+        >
           {state.status === 'loading' ? 'Генерация…' : 'Запросить'}
         </button>
       </form>
@@ -200,11 +212,13 @@ function DocumentsTab() {
           onChange={(e) => setContent(e.target.value)}
           placeholder="Описание уязвимости…"
         />
-        <div className="counter">
-          {(contentBytes / MAX_CONTENT_BYTES).toFixed(3)} МБ / 1 МБ
-        </div>
+        <div className="counter">{(contentBytes / MAX_CONTENT_BYTES).toFixed(3)} МБ / 1 МБ</div>
 
-        <button className="primary" type="submit" disabled={state.status === 'loading' || !!clientError}>
+        <button
+          className="primary"
+          type="submit"
+          disabled={state.status === 'loading' || !!clientError}
+        >
           {state.status === 'loading' ? 'Индексация…' : 'Сохранить документ'}
         </button>
       </form>
