@@ -37,7 +37,8 @@ make ollama-models        # список моделей в ollama
 make reset                # down -v: удалить тома (БД + модели!)
 make test                 # unit-тесты с детектором гонок (-race)
 make cover                # то же + покрытие всех пакетов с порогом COVER_MIN
-make test-api             # интеграционные тесты против запущенного стека
+make test-integration     # self-contained интеграционные тесты (нужен Postgres+pgvector)
+make test-api             # e2e-тесты против запущенного стека (с реальной Ollama)
 make fmt                  # отформатировать Go-код (gofmt)
 make vet                  # go vet
 make lint                 # golangci-lint (конфиг .golangci.yml)
@@ -63,8 +64,13 @@ make check                # fmt-check + vet + lint + tidy + test (его же з
   `/api` и `/health` на `localhost:8080` (см. [`web/vite.config.ts`](web/vite.config.ts)).
 - **Тесты**: `make test` — unit-тесты с детектором гонок (хендлеры через `httptest`
   + фейковый движок, валидации, чанкинг); `make cover` — то же плюс покрытие всех
-  пакетов (`-coverpkg=./...`) с порогом `COVER_MIN`; `make test-api` — интеграционные
-  тесты против запущенного стека на :8080 (`go test -tags integration ./tests/`).
+  пакетов (`-coverpkg=./...`) с порогом `COVER_MIN`.
+- **Интеграционные тесты**: `make test-integration` — self-contained прогон против
+  реального Postgres+pgvector, роутера, хендлеров, движка и repository
+  (`go test -tags integration ./tests/integration/`). Ollama заменён HTTP-стабом,
+  поэтому модели не нужны и прогон занимает секунды — годится для PR-CI.
+  `make test-api` — дорогие e2e-тесты против полностью запущенного стека с реальной
+  Ollama (`go test -tags e2e ./tests/`, сначала `make up`).
 - **Качество кода**: `make fmt vet lint sec vuln tidy`, целиком — `make check`.
   CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) запускает `make cover`
   и линтеры на каждый push/PR; `govulncheck` — отдельный неблокирующий job
@@ -76,6 +82,7 @@ make check                # fmt-check + vet + lint + tidy + test (его же з
 api/                  OpenAPI-контракт (источник истины)
 cmd/server/           точка входа Go API
 docker/ollama/        entrypoint предзагрузки моделей
-tests/                интеграционные тесты против живой API (make test-api)
+tests/                e2e-тесты против живой API (make test-api, тег e2e)
+tests/integration/    self-contained интеграционные тесты (make test-integration)
 migrations/           SQL-миграции (golang-migrate формат)
 web/                  SPA (Vite + React + TS)

@@ -1,9 +1,12 @@
-//go:build integration
+//go:build e2e
 
-// Package tests contains integration tests against the running API.
+// Package tests contains end-to-end tests against a fully running stack
+// (postgres + migrate + ollama with real models + app). They are expensive: the
+// first run pulls ~2.5 GB of models, so they are not part of PR CI.
+//
 // Before running: bring up the stack (`make up`), then:
 //
-//	go test -tags integration -v ./tests/
+//	go test -tags e2e -v ./tests/
 //
 // API URL is overridden by the TEST_API_URL variable (default: http://localhost:8080).
 package tests

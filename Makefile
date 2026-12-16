@@ -21,8 +21,8 @@ GOSEC         := $(call bin_or_run,gosec,github.com/securego/gosec/v2/cmd/gosec@
 GOVULNCHECK   := $(call bin_or_run,govulncheck,golang.org/x/vuln/cmd/govulncheck@latest)
 
 .PHONY: help up down build logs ps status reset migrate-up migrate-down ollama-models \
-        run test test-api cover cover-html fmt fmt-check vet lint sec vuln tidy check \
-        web-install web-lint web-fmt-check web-build
+        run test test-integration test-api cover cover-html fmt fmt-check vet lint sec vuln tidy check \
+        check-all web-install web-lint web-fmt-check web-build
 
 ## help — список команд (собирается из комментариев "##" в этом файле)
 help:
@@ -135,9 +135,20 @@ web-fmt-check:
 web-build:
 	cd $(WEB_DIR) && $(NPM) run build
 
-## check — полный набор проверок, его же вызывает CI
-check: fmt-check vet lint tidy test web-fmt-check web-lint
+## check — проверки Go-кода, его же вызывает CI
+## Web-проверки (web-fmt-check, web-lint) требуют Node >=20 и вынесены в check-all,
+## чтобы make check не падал на машинах без современного Node.
+check: fmt-check vet lint tidy test
 
-## test-api — интеграционные тесты против запущенного стека: сначала make up
+## check-all — Go-проверки + линт и форматирование SPA (нужен Node >=20 в PATH)
+check-all: check web-fmt-check web-lint
+
+## test-integration — self-contained интеграционные тесты: реальный HTTP-стек и БД,
+## Ollama заменён HTTP-стабом. Нужен только Postgres+pgvector (TEST_DATABASE_URL),
+## модели не скачиваются. Годится для PR-CI.
+test-integration:
+	$(GO) test -tags integration -race -count=1 $(GOFLAGS) ./tests/integration/
+
+## test-api — e2e-тесты против полностью запущенного стека с реальной Ollama: сначала make up
 test-api:
-	$(GO) test -tags integration -race -count=1 $(GOFLAGS) ./tests/
+	$(GO) test -tags e2e -race -count=1 $(GOFLAGS) ./tests/
