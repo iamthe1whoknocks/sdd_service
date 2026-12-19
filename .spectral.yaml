@@ -1,0 +1,6 @@
+# Правила валидации OpenAPI-контракта (Spectral).
+# Запуск: make openapi-lint (или npx @stoplight/spectral-cli lint api/openapi.yaml).
+#
+# Явно расширяем официальный набор правил OAS — чтобы состав проверок был
+# зафиксирован в репозитории, а не зависел от дефолтов CLI.
+extends: ["spectral:oas"]

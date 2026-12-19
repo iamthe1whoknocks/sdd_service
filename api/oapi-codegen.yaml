@@ -1,0 +1,11 @@
+# Конфигурация oapi-codegen: генерация серверного каркаса Echo из api/openapi.yaml.
+#
+# api/openapi.yaml — единственный источник истины для контракта (см. docs/spec.md).
+# Этот файл фиксирует параметры генерации в репозитории, а версия самого генератора
+# пиннится в Makefile (переменная OAPI_CODEGEN), чтобы результат был воспроизводим
+# и локально, и в CI. Проверка расхождения — цель `make gen-check`.
+package: handler
+
+generate:
+  models: true       # структуры: AskRequest, Source, AskResponse, DocumentRequest, DocumentResponse, Error
+  echo-server: true  # ServerInterface + ServerInterfaceWrapper + RegisterHandlers для Echo v4

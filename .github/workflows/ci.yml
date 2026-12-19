@@ -6,6 +6,14 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Отменяем устаревшие прогоны в рамках одного ref (PR или ветка): новый push
+# в тот же ref отменяет предыдущий незавершённый прогон. Это снижает нагрузку
+# на раннеры и ускоряет фидбек. Событие workflow_dispatch тоже попадает под
+# group по ref, что для ручных запусков на той же ветке ожидаемо.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # Статические проверки + unit-тесты. Тот же набор, что и `make check` + `make cover`.
   quality:
@@ -72,8 +80,45 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Typecheck + build
+      # Явный шаг проверки типов ДО сборки: раньше ошибка типов всплывала
+      # только внутри `npm run build` (tsc && vite build) или, того хуже,
+      # на этапе docker build web/Dockerfile. Отдельный шаг делает падение
+      # типов видимым и точечным в UI прогона.
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
         run: npm run build
+
+  # Контракт: api/openapi.yaml — единственный источник истины (см. docs/spec.md).
+  # Job ловит дрейф сгенерированного каркаса (internal/handler/generated.go) и
+  # валидирует сам контракт через Spectral.
+  codegen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      # Генерируем каркас во временный файл и сравниваем с закоммиченным:
+      # PR, меняющий api/openapi.yaml без `make gen`, падает.
+      - name: Codegen drift check
+        run: make gen-check
+
+      # Spectral 6.17.1 требует Node >= 22 (web-quality остаётся на Node 20).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Валидация контракта. Пока неблокирующая: правила Spectral на OpenAPI 3.1
+      # ещё не проверены на этом контракте. После первого зелёного прогона —
+      # убрать continue-on-error.
+      - name: Validate OpenAPI contract (Spectral)
+        continue-on-error: true
+        run: make openapi-lint
 
   # Self-contained интеграционные тесты: реальные Postgres+pgvector, HTTP-роутер,
   # handlers, engine и repository. Ollama заменён HTTP-стабом, поэтому не нужны ни

@@ -20,8 +20,14 @@ GOLANGCI_LINT := $(call bin_or_run,golangci-lint,github.com/golangci/golangci-li
 GOSEC         := $(call bin_or_run,gosec,github.com/securego/gosec/v2/cmd/gosec@latest)
 GOVULNCHECK   := $(call bin_or_run,govulncheck,golang.org/x/vuln/cmd/govulncheck@latest)
 
+# Генератор серверного каркаса из OpenAPI. Версия пиннится жёстко (не через
+# bin_or_run): результат генерации должен совпадать у всех и в CI, иначе
+# `make gen-check` будет ложно падать из-за разной версии генератора.
+OAPI_CODEGEN  := $(GO) run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.4.1
+
 .PHONY: help up down build logs ps status reset migrate-up migrate-down ollama-models \
         run test test-integration test-api cover cover-html fmt fmt-check vet lint sec vuln tidy check \
+        gen gen-check openapi-lint \
         check-all web-install web-lint web-fmt-check web-build
 
 ## help — список команд (собирается из комментариев "##" в этом файле)
@@ -118,6 +124,27 @@ vuln:
 tidy:
 	$(GO) mod tidy -diff
 	$(GO) mod verify
+
+## gen — перегенерировать серверный каркас internal/handler/generated.go из api/openapi.yaml
+gen:
+	$(OAPI_CODEGEN) --config api/oapi-codegen.yaml -o internal/handler/generated.go api/openapi.yaml
+
+## gen-check — проверить, что generated.go синхронен с api/openapi.yaml (вызывает CI)
+gen-check:
+	@set -e; \
+	tmp=$$(mktemp); \
+	trap 'rm -f "$$tmp"' EXIT; \
+	$(OAPI_CODEGEN) --config api/oapi-codegen.yaml -o "$$tmp" api/openapi.yaml; \
+	if ! diff -u internal/handler/generated.go "$$tmp"; then \
+		echo ">>> internal/handler/generated.go разошёлся с api/openapi.yaml"; \
+		echo ">>> выполни 'make gen' и закоммить результат"; \
+		exit 1; \
+	fi; \
+	echo "generated.go синхронен с api/openapi.yaml"
+
+## openapi-lint — валидация контракта api/openapi.yaml (Spectral через npx, нужен Node >=22)
+openapi-lint:
+	npx --yes @stoplight/spectral-cli@6.17.1 lint api/openapi.yaml
 
 ## web-install — установить зависимости SPA (Node >=20, как в web/Dockerfile)
 web-install:
