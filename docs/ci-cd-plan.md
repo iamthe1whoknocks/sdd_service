@@ -113,12 +113,12 @@ flowchart TB
 - **Критерий готовности:** PR, меняющий контракт без перегенерации, падает.
 
 #### Задача 5. Supply-chain проверки
-- [ ] Оставить `make sec` (gosec, [`Makefile`](../Makefile:110)) блокирующим.
-- [ ] Оставить `make vuln` (govulncheck, [`Makefile`](../Makefile:113)) неблокирующим ([`ci.yml`](../.github/workflows/ci.yml:81)).
-- [ ] Добавить скан секретов (gitleaks) как отдельный job.
-- [ ] Добавить скан образа (Trivy/Grype) после сборки образа (см. задачу 9).
+- [x] Оставить `make sec` (gosec, [`Makefile`](../Makefile:125)) блокирующим — job `quality`.
+- [x] Оставить `make vuln` (govulncheck, [`Makefile`](../Makefile:129)) неблокирующим — job `vulncheck` ([`ci.yml`](../.github/workflows/ci.yml:158)).
+- [x] Добавить скан секретов (gitleaks) отдельным job'ом `gitleaks` (блокирующий): конфиг [`.gitleaks.toml`](../.gitleaks.toml:1), цель `make secrets` ([`Makefile`](../Makefile:134), job [`ci.yml`](../.github/workflows/ci.yml:176)).
+- [x] Добавить скан образа (Trivy) отдельным job'ом `trivy` (неблокирующий): цель `make scan-image` ([`Makefile`](../Makefile:141), job [`ci.yml`](../.github/workflows/ci.yml:189)).
 - **Зачем:** защита от коммита секретов и уязвимостей в базовых слоях alpine.
-- **Критерий готовности:** job'ы gitleaks и trivy присутствуют; trivy — неблокирующий на первом этапе.
+- **Критерий готовности:** job'ы gitleaks и trivy присутствуют; trivy — неблокирующий на первом этапе. ✅ Выполнено.
 
 ### Фаза 3 — Интеграционные тесты (ключевой пробел)
 
@@ -238,7 +238,7 @@ flowchart LR
 1. [ ] Триггеры + `concurrency` + кэш тулчейнов
 2. [ ] `fmt-check`, `vet`, `lint`, `tidy` (static analysis)
 3. [ ] `sec` (gosec) — блокирующий; `vuln` (govulncheck) — неблокирующий
-4. [ ] Секрет-скан (gitleaks), скан образа (Trivy)
+4. [x] Секрет-скан (gitleaks), скан образа (Trivy)
 5. [ ] `cover` + coverage gate (`COVER_MIN`) + summary
 6. [ ] Codegen drift: OpenAPI → `generated.go` + валидация контракта
 7. [ ] Frontend: format, lint, **typecheck**, build
@@ -260,12 +260,13 @@ flowchart LR
 
 | Файл | Действие |
 |---|---|
-| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | Изменить: concurrency, новые job'ы (codegen, gitleaks, integration, docker build) |
+| [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | Изменить: concurrency, новые job'ы (codegen, gitleaks, trivy, integration, docker build) |
+| `.gitleaks.toml` | Создать: конфиг скана секретов (extends default rules + allowlist) |
 | `.github/workflows/cd.yml` | Создать: build/push/sign/deploy |
 | `docker-compose.ci.yml` | Создать: override для CI (мини-модели, `OLLAMA_MOCK`) |
 | [`internal/config/config.go`](../internal/config/config.go) | Изменить: добавить `EMBED_DIM` |
 | [`cmd/server/main.go`](../cmd/server/main.go) | Изменить: использовать `EMBED_DIM` вместо хардкода 768 |
-| [`Makefile`](../Makefile) | Изменить: цель `gen-check`, цели для CI-стека |
+| [`Makefile`](../Makefile) | Изменить: цель `gen-check`, цели `secrets`/`scan-image` и пины версий supply-chain |
 | `migrations/` | Возможно: CI-миграция под `vector(384)` |
 | `README.md`, [`docs/spec.md`](spec.md) | Обновить: описание пайплайна |
 
@@ -277,3 +278,4 @@ flowchart LR
 |---|---|---|
 | 0.1.0 | 2026-12-16 | Первая версия плана реализации CI/CD |
 | 0.2.0 | 2026-12-19 | Реализованы Задачи 1, 3, 4. CI: добавлен блок `concurrency` (отмена устаревших прогонов в одном ref); в `web-quality` — отдельный шаг `typecheck` перед сборкой; новый job `codegen` — drift-проверка `make gen-check` (пин `oapi-codegen@v2.4.1`, конфиг `api/oapi-codegen.yaml`) + валидация контракта Spectral (`.spectral.yaml`, неблокирующая на первом этапе). `internal/handler/generated.go` мигрирован на `oapi-codegen/v2`. Интеграционные тесты (Фаза 3) уже присутствуют в CI |
+| 0.3.0 | 2026-12-19 | Реализована Задача 5 (Supply-chain). Новый job `gitleaks` — скан секретов (блокирующий), конфиг `.gitleaks.toml`, цель `make secrets`. Новый job `trivy` — скан собранного образа приложения (неблокирующий, `continue-on-error`), цель `make scan-image`. Пины версий: `gitleaks v8.30.1`, `trivy 0.77.0`. `make sec` (gosec) остаётся блокирующим, `make vuln` (govulncheck) — неблокирующим |

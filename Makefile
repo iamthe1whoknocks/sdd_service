@@ -2,9 +2,18 @@
 # Перед первым запуском: cp .env.example .env (при необходимости).
 
 COMPOSE ?= docker compose
+DOCKER  ?= docker
 GO      ?= go
 NPM     ?= npm
 WEB_DIR := web
+
+# --- Пины supply-chain инструментов (Задача 5 плана CI/CD) ---
+# Версии образов gitleaks/trivy фиксируются, чтобы скан в CI был воспроизводим
+# и не «поплыл» из-за обновления :latest. Обновлять осознанно.
+GITLEAKS_VERSION ?= v8.30.1
+TRIVY_VERSION    ?= 0.77.0
+# Образ, который сканирует `make scan-image` (в CI его собирает job `trivy`).
+IMAGE ?= vulnrag-app:ci
 # MIGRATE_URL передаётся в контейнер migrate через переменную DATABASE_URL,
 # которую сервис migrate получает из compose (см. docker-compose.yml).
 
@@ -27,7 +36,7 @@ OAPI_CODEGEN  := $(GO) run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-code
 
 .PHONY: help up down build logs ps status reset migrate-up migrate-down ollama-models \
         run test test-integration test-api cover cover-html fmt fmt-check vet lint sec vuln tidy check \
-        gen gen-check openapi-lint \
+        gen gen-check openapi-lint secrets scan-image \
         check-all web-install web-lint web-fmt-check web-build
 
 ## help — список команд (собирается из комментариев "##" в этом файле)
@@ -119,6 +128,21 @@ sec:
 ## vuln — govulncheck: известные CVE в зависимостях с учётом достижимости
 vuln:
 	$(GOVULNCHECK) ./...
+
+## secrets — скан секретов в рабочем дереве через gitleaks (Docker, версия пиннится)
+## Тот же конфиг (.gitleaks.toml) используется в CI (job `gitleaks`).
+secrets:
+	$(DOCKER) run --rm -v "$$(pwd):/repo" ghcr.io/gitleaks/gitleaks:$(GITLEAKS_VERSION) \
+	  detect --source=/repo --no-git --config=/repo/.gitleaks.toml --redact --verbose
+
+## scan-image — скан образа $(IMAGE) через Trivy (Docker, версия пиннится)
+## Находки HIGH/CRITICAL дают ненулевой код возврата; в CI этот шаг неблокирующий.
+## Образ должен быть собран заранее: docker build -t $(IMAGE) .
+scan-image:
+	$(DOCKER) run --rm \
+	  -v /var/run/docker.sock:/var/run/docker.sock \
+	  aquasec/trivy:$(TRIVY_VERSION) image \
+	  --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 $(IMAGE)
 
 ## tidy — проверить, что go.mod/go.sum актуальны и подписи совпадают
 tidy:

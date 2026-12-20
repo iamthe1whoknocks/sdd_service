@@ -168,3 +168,40 @@ jobs:
 
       - name: govulncheck
         run: make vuln
+
+  # gitleaks — скан секретов в рабочем дереве (Задача 5 плана CI/CD).
+  # Блокирующий: попавший в репозиторий секрет нельзя «протащить» в main.
+  # Конфиг — .gitleaks.toml (allowlist для .env.example и т.п.); скан идёт по
+  # файлам чекаута (--no-git), поэтому результат не зависит от глубины клона.
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Scan for secrets (gitleaks)
+        run: make secrets
+
+  # trivy — скан собранного образа приложения (Задача 5 плана CI/CD).
+  # Сборка выполняется здесь же (load: true): отдельный job сборки/публикации
+  # образов — это задачи 9/11 (Фаза 4/5). Неблокирующий на первом этапе:
+  # базовый слой alpine регулярно приносит CVE, которые не относятся к коду.
+  # После стабилизации (устранения долга по CVE) — убрать continue-on-error.
+  trivy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build app image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: vulnrag-app:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan image (Trivy)
+        continue-on-error: true
+        run: make scan-image
