@@ -1,4 +1,4 @@
-package main
+package bootstrap
 
 import (
 	"context"
@@ -14,9 +14,8 @@ import (
 )
 
 // TestUpsertOutcome is the regression guard for the counting rules of
-// cmd/server had no tests, so a row whose
-// embeddings were recomputed could be logged as a skipped computation (and the
-// other way round) without any check noticing.
+// InitVulnlist: a row whose embeddings were recomputed could be logged as a
+// skipped computation (and the other way round) without any check noticing.
 func TestUpsertOutcome(t *testing.T) {
 	tests := []struct {
 		name string
@@ -58,9 +57,9 @@ func TestUpsertOutcome(t *testing.T) {
 	}
 }
 
-// TestVerifyEmbeddingDimensionRejectsWrongModel is the regression guard for
-// the startup probe must still
-// reject a model whose vector size does not match the vector(N) column.
+// TestVerifyEmbeddingDimensionRejectsWrongModel is the regression guard for the
+// startup probe: it must reject a model whose vector size does not match the
+// vector(N) column.
 //
 // The client is built by NewOllamaClient with OLLAMA_HOST pointed at a stub, so
 // the check exercises the real HTTP path rather than a Go-level fake.  The stub
@@ -68,9 +67,9 @@ func TestUpsertOutcome(t *testing.T) {
 func TestVerifyEmbeddingDimensionRejectsWrongModel(t *testing.T) {
 	t.Setenv("OLLAMA_HOST", embeddingStub(t, `{"embedding":[0.1,0.2]}`))
 
-	err := verifyEmbeddingDimension(context.Background(), rag.NewOllamaClient(), 768, zap.NewNop())
+	err := VerifyEmbeddingDimension(context.Background(), rag.NewOllamaClient(), 768, zap.NewNop())
 	if err == nil {
-		t.Fatal("verifyEmbeddingDimension accepted a 2-dim model for a 768-dim column")
+		t.Fatal("VerifyEmbeddingDimension accepted a 2-dim model for a 768-dim column")
 	}
 	// The message must name both dimensions: it is the operator's only hint
 	// about whether to fix the migration or the model.
@@ -87,8 +86,8 @@ func TestVerifyEmbeddingDimensionRejectsWrongModel(t *testing.T) {
 func TestVerifyEmbeddingDimensionAcceptsMatchingModel(t *testing.T) {
 	t.Setenv("OLLAMA_HOST", embeddingStub(t, `{"embedding":[0.1,0.2,0.3]}`))
 
-	if err := verifyEmbeddingDimension(context.Background(), rag.NewOllamaClient(), 3, zap.NewNop()); err != nil {
-		t.Fatalf("verifyEmbeddingDimension = %v, want nil for a matching model", err)
+	if err := VerifyEmbeddingDimension(context.Background(), rag.NewOllamaClient(), 3, zap.NewNop()); err != nil {
+		t.Fatalf("VerifyEmbeddingDimension = %v, want nil for a matching model", err)
 	}
 }
 
@@ -111,7 +110,7 @@ func embeddingStub(t *testing.T, body string) string {
 }
 
 // TestUpsertOutcomeCoversEveryResult makes sure the three names the counters in
-// initVulnlist are keyed by are exactly the ones upsertOutcome can return.
+// InitVulnlist are keyed by are exactly the ones upsertOutcome can return.
 // A typo in either place would silently drop rows from the summary.
 func TestUpsertOutcomeCoversEveryResult(t *testing.T) {
 	seen := map[string]bool{}
@@ -125,7 +124,7 @@ func TestUpsertOutcomeCoversEveryResult(t *testing.T) {
 	}
 	for _, want := range []string{"indexed", "updated", "unchanged"} {
 		if !seen[want] {
-			t.Errorf("upsertOutcome never returns %q, but initVulnlist counts it", want)
+			t.Errorf("upsertOutcome never returns %q, but InitVulnlist counts it", want)
 		}
 	}
 	if len(seen) != 3 {

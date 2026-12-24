@@ -9,7 +9,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"os"
 	"os/signal"
@@ -20,12 +19,12 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 
+	"vulnrag/internal/bootstrap"
 	"vulnrag/internal/config"
 	"vulnrag/internal/handler"
 	"vulnrag/internal/logger"
 	"vulnrag/internal/rag"
 	"vulnrag/internal/repository"
-	"vulnrag/internal/vulnlist"
 )
 
 func main() {
@@ -76,7 +75,7 @@ func main() {
 	// Verify that the embedding model dimension matches the database schema.
 	// This prevents silent failures when the configured model returns a
 	// different vector size than vector(768) in the migrations.
-	if err := verifyEmbeddingDimension(context.Background(), ollama, 768, zapLogger); err != nil {
+	if err := bootstrap.VerifyEmbeddingDimension(context.Background(), ollama, 768, zapLogger); err != nil {
 		zapLogger.Fatal("embedding dimension mismatch", zap.Error(err))
 	}
 
@@ -117,7 +116,7 @@ func main() {
 	go func() {
 		initCtx, initCancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer initCancel()
-		if err := initVulnlist(initCtx, engine, zapLogger); err != nil {
+		if err := bootstrap.InitVulnlist(initCtx, engine, bootstrap.DefaultVullistPath, zapLogger); err != nil {
 			zapLogger.Warn("vullist indexing failed, service will continue without it", zap.Error(err))
 		}
 	}()
@@ -138,122 +137,4 @@ func main() {
 		zapLogger.Error("shutdown error", zap.Error(err))
 	}
 	zapLogger.Info("server stopped")
-}
-
-// upsertOutcome counts statistics about initVulnlist work
-func upsertOutcome(res rag.UpsertResult) string {
-	switch {
-	case res.Unchanged:
-		return "unchanged"
-	case res.Created:
-		return "indexed"
-	default:
-		return "updated"
-	}
-}
-
-func initVulnlist(ctx context.Context, engine *rag.Engine, logger *zap.Logger) error {
-	// Step 1: Read the Excel file from disk. The vullist.xlsx is shipped
-	// alongside the service, so no network access is required at startup.
-	const vullistPath = "vullist.xlsx"
-	logger.Info("reading vullist from file", zap.String("path", vullistPath))
-
-	data, err := os.ReadFile(vullistPath)
-	if err != nil {
-		return fmt.Errorf("read vullist %q: %w", vullistPath, err)
-	}
-	logger.Info("vullist read", zap.String("path", vullistPath), zap.Int("size_bytes", len(data)))
-
-	// Step 2: Parse the Excel file
-	rows, err := vulnlist.Parse(data)
-	if err != nil {
-		return fmt.Errorf("parse vullist: %w", err)
-	}
-	logger.Info("vullist parsed", zap.Int("rows", len(rows)))
-
-	if len(rows) == 0 {
-		return fmt.Errorf("vullist contains no data rows")
-	}
-
-	// Step 3: Upsert each row as a document (idempotent — no duplicates on
-	// repeated starts).
-	//
-	// Counters are keyed by upsertOutcome so the summary reflects the actual
-	// amount of work:
-	//   indexed   — new document, embeddings generated and inserted
-	//   updated   — existing document with changed content, re-embedded
-	//   unchanged — existing document with identical content, Ollama untouched
-	//   skipped   — rows that were not indexed at all (empty title, error)
-
-	// for testing purposes
-	limitedRows := rows
-	if len(limitedRows) > 1000 {
-		limitedRows = limitedRows[:1000]
-	}
-	counts := map[string]int{"indexed": 0, "updated": 0, "unchanged": 0, "skipped": 0}
-	for i, row := range limitedRows {
-		title := vulnlist.ToDocumentTitle(row)
-		if title == "" {
-			logger.Debug("skipping row with empty title", zap.Int("row", i+1))
-			counts["skipped"]++
-			continue
-		}
-
-		content := vulnlist.ToCard(row)
-		res, err := engine.UpsertDocumentWithChunks(ctx, title, content)
-		if err != nil {
-			logger.Error("upserting row failed",
-				zap.Int("row", i+1),
-				zap.String("title", title),
-				zap.Error(err),
-			)
-			counts["skipped"]++
-			continue
-		}
-
-		outcome := upsertOutcome(res)
-		counts[outcome]++
-		logger.Debug("row upserted",
-			zap.Int("row", i+1),
-			zap.String("title", title),
-			zap.String("outcome", outcome),
-			zap.String("doc_id", res.DocID),
-			zap.String("content", content),
-		)
-	}
-
-	logger.Info("vullist indexing completed",
-		zap.Int("total", len(limitedRows)),
-		zap.Int("indexed", counts["indexed"]),
-		zap.Int("updated", counts["updated"]),
-		zap.Int("unchanged", counts["unchanged"]),
-		zap.Int("skipped", counts["skipped"]),
-	)
-
-	return nil
-}
-
-// verifyEmbeddingDimension generates a test embedding and checks that its
-// length matches the expected dimension.  This ensures the configured Ollama
-// embedding model is compatible with the vector(N) column in the database.
-func verifyEmbeddingDimension(ctx context.Context, ollama *rag.OllamaClient, expectedDim int, log *zap.Logger) error {
-	log.Info("verifying embedding model dimension", zap.String("model", ollama.EmbedModel), zap.Int("expected_dim", expectedDim))
-
-	// Use context with a short timeout so a hung Ollama call doesn't block startup.
-	checkCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-
-	emb, err := ollama.GenerateEmbedding(checkCtx, "dimension check probe")
-	if err != nil {
-		return fmt.Errorf("generate probe embedding: %w", err)
-	}
-
-	actualDim := len(emb)
-	if actualDim != expectedDim {
-		return fmt.Errorf("embedding dimension mismatch: model %q returned %d, expected %d — update vector(%d) in migrations or change EMBED_MODEL",
-			ollama.EmbedModel, actualDim, expectedDim, actualDim)
-	}
-
-	log.Info("embedding dimension verified", zap.Int("dimension", actualDim))
-	return nil
 }

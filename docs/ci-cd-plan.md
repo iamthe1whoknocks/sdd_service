@@ -122,7 +122,13 @@ flowchart TB
 
 ### Фаза 3 — Интеграционные тесты (ключевой пробел)
 
-#### Задача 6. `docker-compose.ci.yml`
+> **Решение (2026-12-23):** реализован self-contained подход на **testcontainers + HTTP-стаб Ollama**
+> ([`tests/integration/`](../tests/integration/main_test.go:1)), а не `docker-compose.ci.yml` с реальными
+> мини-моделями. PostgreSQL+pgvector поднимается самими тестами, Ollama заменён in-process стабом,
+> модели не скачиваются, job `integration` ([`ci.yml`](../.github/workflows/ci.yml:126)) запускает
+> `make test-integration`. Задачи 6–7 ниже **сняты** как неактуальные для этого подхода.
+
+#### Задача 6. `docker-compose.ci.yml` (снято — заменено на testcontainers)
 - [ ] Создать `docker-compose.ci.yml` (override к [`docker-compose.yml`](../docker-compose.yml:1)):
   - сервисы `postgres`, `migrate`, `app`, `ollama` без `web`;
   - крошечные модели: `all-minilm` (эмбеддинги, dim=384) и `qwen2.5:0.5b` (генерация) — из TODO [`docs/spec.md`](spec.md:304);
@@ -279,3 +285,4 @@ flowchart LR
 | 0.1.0 | 2026-12-16 | Первая версия плана реализации CI/CD |
 | 0.2.0 | 2026-12-19 | Реализованы Задачи 1, 3, 4. CI: добавлен блок `concurrency` (отмена устаревших прогонов в одном ref); в `web-quality` — отдельный шаг `typecheck` перед сборкой; новый job `codegen` — drift-проверка `make gen-check` (пин `oapi-codegen@v2.4.1`, конфиг `api/oapi-codegen.yaml`) + валидация контракта Spectral (`.spectral.yaml`, неблокирующая на первом этапе). `internal/handler/generated.go` мигрирован на `oapi-codegen/v2`. Интеграционные тесты (Фаза 3) уже присутствуют в CI |
 | 0.3.0 | 2026-12-19 | Реализована Задача 5 (Supply-chain). Новый job `gitleaks` — скан секретов (блокирующий), конфиг `.gitleaks.toml`, цель `make secrets`. Новый job `trivy` — скан собранного образа приложения (неблокирующий, `continue-on-error`), цель `make scan-image`. Пины версий: `gitleaks v8.30.1`, `trivy 0.77.0`. `make sec` (gosec) остаётся блокирующим, `make vuln` (govulncheck) — неблокирующим |
+| 0.4.0 | 2026-12-23 | Фаза 3 закрыта подходом **testcontainers + HTTP-стаб Ollama** (без реальных моделей). Логика старта вынесена из [`cmd/server/main.go`](../cmd/server/main.go:1) в `internal/bootstrap` (`InitVulnlist` с путём-параметром, `VerifyEmbeddingDimension`) и покрыта интеграционно в `tests/integration/startup_test.go`. Job `integration` очищен от `services: postgres` и неиспользуемого `TEST_DATABASE_URL` и переведён на `make test-integration`. Задачи 6–7 (`docker-compose.ci.yml`, `EMBED_DIM`) сняты |

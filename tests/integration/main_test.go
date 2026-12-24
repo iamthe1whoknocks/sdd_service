@@ -5,9 +5,8 @@
 // engine and the real PostgreSQL+pgvector storage, while replacing only the
 // expensive, non-deterministic Ollama service with an in-process HTTP stub.
 //
-// Requirements: a running PostgreSQL with the pgvector extension, pointed at by
-// TEST_DATABASE_URL. No Ollama and no models are needed, so the suite runs in
-// seconds and is safe for PR CI.
+// The PostgreSQL container is started automatically via testcontainers and torn
+// down when tests exit (even on SIGINT). No manual setup needed.
 //
 // Run:
 //
@@ -24,6 +23,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
 )
 
 // testPool is the shared connection pool created once in TestMain.
@@ -35,15 +35,45 @@ var testPool *pgxpool.Pool
 const migrationsDir = "../../migrations"
 
 func TestMain(m *testing.M) {
-	dsn := os.Getenv("TEST_DATABASE_URL")
-	if dsn == "" {
-		dsn = "postgres://vulnrag:vulnrag@localhost:5432/vulnrag?sslmode=disable"
+	ctx := context.Background()
+
+	// Start a PostgreSQL+pgvector container via testcontainers.
+	// The container is automatically removed when the process exits.
+	dbName := "vulnrag"
+	userName := "vulnrag"
+	password := "vulnrag"
+
+	pg, err := postgres.Run(ctx,
+		"pgvector/pgvector:pg16",
+		postgres.WithDatabase(dbName),
+		postgres.WithUsername(userName),
+		postgres.WithPassword(password),
+		// BasicWaitStrategies waits for "database system is ready to accept
+		// connections" twice (postgres restarts once after initdb) and for the
+		// host port to be served. Without it testcontainers marks the container
+		// ready as soon as the port is mapped and the first connect fails with
+		// "unexpected EOF".
+		postgres.BasicWaitStrategies(),
+	)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "integration: start postgres: %v\n", err)
+		os.Exit(1)
 	}
 
-	ctx := context.Background()
+	// Clean up container on exit (even on Ctrl+C).
+	defer func() { _ = pg.Terminate(ctx) }()
+
+	// sslmode=disable matches docker-compose.yml: the container serves plain
+	// TCP, and pgx otherwise attempts a TLS handshake that the server refuses.
+	dsn, err := pg.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "integration: get dsn: %v\n", err)
+		os.Exit(1)
+	}
+
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "integration: connect to %s: %v\n", dsn, err)
+		fmt.Fprintf(os.Stderr, "integration: connect to postgres: %v\n", err)
 		os.Exit(1)
 	}
 
@@ -51,11 +81,7 @@ func TestMain(m *testing.M) {
 	err = pool.Ping(pingCtx)
 	cancel()
 	if err != nil {
-		fmt.Fprintf(os.Stderr,
-			"integration: database is not reachable at %s: %v\n"+
-				"Start one, e.g.: docker run --rm -d -p 5432:5432 "+
-				"-e POSTGRES_USER=vulnrag -e POSTGRES_PASSWORD=vulnrag "+
-				"-e POSTGRES_DB=vulnrag pgvector/pgvector:pg16\n", dsn, err)
+		fmt.Fprintf(os.Stderr, "integration: database not reachable: %v\n", err)
 		os.Exit(1)
 	}
 

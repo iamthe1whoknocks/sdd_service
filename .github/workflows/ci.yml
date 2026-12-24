@@ -121,24 +121,13 @@ jobs:
         run: make openapi-lint
 
   # Self-contained интеграционные тесты: реальные Postgres+pgvector, HTTP-роутер,
-  # handlers, engine и repository. Ollama заменён HTTP-стабом, поэтому не нужны ни
-  # модели, ни образ Ollama — job укладывается в минуты.
+  # handlers, engine, repository и логика старта (bootstrap.InitVulnlist /
+  # VerifyEmbeddingDimension). Ollama заменён HTTP-стабом, поэтому не нужны ни
+  # модели, ни образ Ollama. PostgreSQL поднимается самими тестами через
+  # testcontainers на Docker-демоне раннера — внешние services и TEST_DATABASE_URL
+  # не нужны (раньше они дублировали контейнер, который тесты не использовали).
   integration:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: pgvector/pgvector:pg16
-        env:
-          POSTGRES_USER: vulnrag
-          POSTGRES_PASSWORD: vulnrag
-          POSTGRES_DB: vulnrag
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U vulnrag -d vulnrag"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
     steps:
       - uses: actions/checkout@v4
 
@@ -148,9 +137,7 @@ jobs:
           cache-dependency-path: go.sum
 
       - name: Integration tests
-        env:
-          TEST_DATABASE_URL: postgres://vulnrag:vulnrag@localhost:5432/vulnrag?sslmode=disable
-        run: go test -tags integration -race -count=1 ./tests/integration/
+        run: make test-integration
 
   # Отдельный job: govulncheck сейчас находит достижимые CVE в pgx / x/text / excelize.
   # continue-on-error держит сигнал видимым, не блокируя merge, пока зависимости не обновлены.

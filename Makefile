@@ -194,9 +194,10 @@ check: fmt-check vet lint tidy test
 ## check-all — Go-проверки + линт и форматирование SPA (нужен Node >=20 в PATH)
 check-all: check web-fmt-check web-lint
 
-## test-integration — self-contained интеграционные тесты: реальный HTTP-стек и БД,
-## Ollama заменён HTTP-стабом. Нужен только Postgres+pgvector (TEST_DATABASE_URL),
-## модели не скачиваются. Годится для PR-CI.
+## test-integration — self-contained интеграционные тесты: реальный HTTP-стек, БД
+## и логика старта (bootstrap.InitVulnlist / VerifyEmbeddingDimension). Ollama
+## заменён HTTP-стабом. PostgreSQL поднимается автоматически через testcontainers
+## и удаляется после завершения тестов. Модели не скачиваются. Годится для PR-CI.
 test-integration:
 	$(GO) test -tags integration -race -count=1 $(GOFLAGS) ./tests/integration/
 
